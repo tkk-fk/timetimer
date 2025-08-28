@@ -2,474 +2,220 @@
 <html lang="ja">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,maximum-scale=1.0,user-scalable=no" />
   <title>タイムタイマー</title>
   <style>
-    :root{
-      --bg:#f0f2f5; --card:#fff; --fg:#333; --muted:#e9ecef;
-      --brand:#3498db; --brand-strong:#2980b9; --warn:#f39c12; --warn-strong:#e67e22; --gray:#95a5a6; --gray-strong:#7f8c8d;
-    }
-    *{ box-sizing:border-box }
-    html,body{ height:100% }
     body{
-      margin:0; font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;
-      color:var(--fg); background:var(--bg);
-      display:flex; align-items:center; justify-content:center; flex-direction:column;
+      font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,'Helvetica Neue',Arial,sans-serif;
+      display:flex;justify-content:center;align-items:center;flex-direction:column;
+      min-height:100vh;margin:0;background:#f0f2f5;color:#333;
+      padding:10px env(safe-area-inset-right) calc(10px + env(safe-area-inset-bottom)) env(safe-area-inset-left);
     }
-    .app{
-      width:min(92vw,420px); background:var(--card); border-radius:20px; padding:22px;
-      box-shadow:0 10px 25px rgba(0,0,0,.08);
+    .app-container{
+      width:min(92vw,420px); background:#fff; border-radius:20px;
+      box-shadow:0 10px 25px rgba(0,0,0,.1); padding:24px; text-align:center;
     }
-    h1{ margin:0 0 8px; font-size:1.25rem; color:#2c3e50; text-align:center }
-    .sub{ text-align:center; font-size:.85rem; color:#666 }
-
-    .dial-wrap{ position:relative; width:100%; padding-top:100%; margin:16px 0 10px }
-    .dial{
-      position:absolute; inset:0; border-radius:50%;
-      background:var(--muted);
-      touch-action:none; /* ドラッグでスクロールさせない */
-    }
-    #wedge{
-      position:absolute; inset:0; border-radius:50%;
-      transition:background-image .08s linear;
-      z-index:1;
-    }
-    #time{
+    h1{ margin:0 0 8px; color:#2c3e50; font-size:1.1rem }
+    .timer-display{ width:100%; position:relative; aspect-ratio:1/1; margin:16px 0; }
+    .timer-circle{ position:absolute; inset:0; border-radius:50%; background:#e9ecef; }
+    #red-wedge{ position:absolute; inset:0; border-radius:50%; background-image:conic-gradient(#e74c3c 0deg, transparent 0deg); transition:background-image .08s linear }
+    #timeLeftDisplay{
       position:absolute; left:50%; top:50%; transform:translate(-50%,-50%);
-      font-weight:600; font-size:clamp(28px,9vw,44px); color:#34495e; z-index:2;
-      letter-spacing:.5px;
+      font-size:clamp(28px,8vw,48px); font-weight:700; color:#34495e; z-index:1;
     }
-    .knob{
-      position:absolute; width:18px; height:18px; border-radius:50%;
-      background:#fff; border:2px solid #c8d0d6; box-shadow:0 1px 3px rgba(0,0,0,.15);
-      transform:translate(-50%,-50%);
-      z-index:3; pointer-events:none; /* 見た目用。実際のドラッグは円盤で拾う */
+    .time-input-container{
+      display:flex; justify-content:center; align-items:center; gap:10px; margin:0 0 18px;
     }
-
-    .row{ display:flex; gap:10px; justify-content:center; align-items:center; margin:12px 0 }
-    .num{ width:72px; padding:10px; font-size:1.1rem; text-align:center; border:1px solid #ced4da; border-radius:8px; box-shadow:inset 0 1px 2px rgba(0,0,0,.06) }
-    .sep{ font-weight:700 }
-
-    .controls{ display:flex; gap:12px; justify-content:center; margin:10px 0 4px }
+    .time-input-container input{
+      width:70px; padding:10px; font-size:1.1rem; text-align:center;
+      border:1px solid #ced4da; border-radius:10px; box-shadow:inset 0 1px 2px rgba(0,0,0,.06);
+    }
+    .time-input-container span{ font-size:1.05rem; font-weight:700 }
+    .controls{ display:flex; justify-content:center; gap:12px }
     .btn{
-      padding:12px 18px; border:none; border-radius:10px; color:#fff; cursor:pointer;
-      box-shadow:0 4px 8px rgba(0,0,0,.08); font-weight:600;
+      padding:12px 18px; font-size:1rem; border:none; border-radius:10px; cursor:pointer;
+      color:#fff; box-shadow:0 4px 8px rgba(0,0,0,.08); font-weight:700;
     }
-    #start{ background:var(--brand) } #start.running{ background:var(--warn) }
-    #start:hover{ background:var(--brand-strong) } #start.running:hover{ background:var(--warn-strong) }
-    #reset{ background:var(--gray) } #reset:hover{ background:var(--gray-strong) }
-
-    .presets{ display:flex; flex-wrap:wrap; gap:8px; justify-content:center; margin:8px 0 14px }
-    .chip{
-      border:1px solid #d7dde3; background:#f8fafc; color:#34495e; padding:8px 10px; border-radius:999px; font-size:.9rem; cursor:pointer;
-    }
-
-    .settings{
-      display:grid; grid-template-columns:1fr 1fr; gap:14px; padding-top:14px; border-top:1px solid #edf0f3; margin-top:8px;
-    }
-    .item{ display:flex; flex-direction:column; align-items:center; gap:6px }
-    .lbl{ font-size:.86rem; color:#555; font-weight:600 }
-    select, input[type="color"], input[type="range"]{
-      width:100%; max-width:180px; padding:6px 8px; border:1px solid #ced4da; border-radius:8px; background:#fff
-    }
-    input[type="color"]{ height:38px; padding:2px }
-    .foot{ text-align:center; color:#888; font-size:.78rem; margin-top:10px }
+    #startStopBtn{ background:#3498db } #startStopBtn.running{ background:#f39c12 }
+    #resetBtn{ background:#95a5a6 }
   </style>
 </head>
 <body>
-  <div class="app" role="application" aria-label="タイムタイマー">
+  <div class="app-container" role="application" aria-label="タイムタイマー">
     <h1>タイムタイマー</h1>
-    <div class="sub"></div>
 
-    <div class="dial-wrap" aria-live="polite">
-      <div class="dial" id="dial" aria-label="時間設定ダイヤル"></div>
-      <div id="wedge" aria-hidden="true"></div>
-      <div id="time">00:00</div>
-      <div class="knob" id="knob" aria-hidden="true"></div>
+    <div class="timer-display" aria-live="polite">
+      <div class="timer-circle"></div>
+      <div id="red-wedge" aria-hidden="true"></div>
+      <div id="timeLeftDisplay">00:00</div>
     </div>
 
-    <div class="row" aria-label="時間入力">
-      <input type="number" id="min" class="num" value="5" min="0" max="120" inputmode="numeric" aria-label="分">
-      <span class="sep">分</span>
-      <input type="number" id="sec" class="num" value="0" min="0" max="59" inputmode="numeric" aria-label="秒">
-      <span class="sep">秒</span>
+    <div class="time-input-container" aria-label="時間入力">
+      <input type="number" id="minutesInput" value="5" min="0" max="60" inputmode="numeric" aria-label="分">
+      <span>分</span>
+      <input type="number" id="secondsInput" value="0" min="0" max="59" inputmode="numeric" aria-label="秒">
+      <span>秒</span>
     </div>
 
     <div class="controls">
-      <button id="start" class="btn">スタート</button>
-      <button id="reset" class="btn">リセット</button>
+      <button id="startStopBtn" class="btn">スタート</button>
+      <button id="resetBtn" class="btn">リセット</button>
     </div>
-
-    <div class="presets" aria-label="プリセット">
-      <button class="chip" data-s="60">1分</button>
-      <button class="chip" data-s="180">3分</button>
-      <button class="chip" data-s="300">5分</button>
-      <button class="chip" data-s="600">10分</button>
-      <button class="chip" data-s="900">15分</button>
-      <button class="chip" data-s="1800">30分</button>
-    </div>
-
-    <div class="settings">
-      <div class="item">
-        <div class="lbl">終了サウンド</div>
-        <select id="snd">
-          <option value="chime">チャイム</option>
-          <option value="alarm">アラーム</option>
-          <option value="none">なし</option>
-        </select>
-      </div>
-      <div class="item">
-        <div class="lbl">音量</div>
-        <input type="range" id="vol" min="0" max="1" step="0.01" value="0.9" />
-      </div>
-      <div class="item">
-        <div class="lbl">タイマーの色</div>
-        <input type="color" id="col" value="#e74c3c" />
-      </div>
-      <div class="item">
-        <div class="lbl">バイブ(対応端末)</div>
-        <select id="vib">
-          <option value="on">ON</option>
-          <option value="off" selected>OFF</option>
-        </select>
-      </div>
-    </div>
-
-    <div class="foot">©️特別支援教材開発研究所</div>
   </div>
 
-  <script>
-    // ===== 要素 =====
-    const minEl = document.getElementById('min');
-    const secEl = document.getElementById('sec');
-    const startBtn = document.getElementById('start');
-    const resetBtn = document.getElementById('reset');
-    const dial = document.getElementById('dial');
-    const wedge = document.getElementById('wedge');
-    const knob = document.getElementById('knob');
-    const timeEl = document.getElementById('time');
-    const sndSel = document.getElementById('snd');
-    const volEl = document.getElementById('vol');
-    const colEl = document.getElementById('col');
-    const vibSel = document.getElementById('vib');
-    const presetBtns = [...document.querySelectorAll('.chip')];
+<script>
+  // --- 要素 ---
+  const minutesInput = document.getElementById('minutesInput');
+  const secondsInput = document.getElementById('secondsInput');
+  const startStopBtn = document.getElementById('startStopBtn');
+  const resetBtn = document.getElementById('resetBtn');
+  const timeLeftDisplay = document.getElementById('timeLeftDisplay');
+  const redWedge = document.getElementById('red-wedge');
 
-    // ===== 状態 =====
-    const MAX_MIN = 120; // ダイヤル最大120分
-    let total = 0;         // 設定トータル秒（可変）
-    let remain = 0;        // 残り秒
-    let running = false;
-    let timerId = null;
-    let color = colEl.value;
-    let endTimeMs = null;
+  // --- 状態 ---
+  const MAX_SEC = 60 * 60; // 60分上限
+  let totalSeconds = 0;     // 設定合計
+  let remainingSeconds = 0; // 残り
+  let running = false;
+  let timerId = null;
+  let expectedEndMs = 0;
 
-    // ===== Web Audio（合成音）=====
-    let audioCtx = null, masterGain = null;
-
-    function ensureAudioContext() {
-      if (!audioCtx) {
-        audioCtx = new (window.AudioContext || window.webkitAudioContext)();
-        masterGain = audioCtx.createGain();
-        masterGain.gain.value = parseFloat(volEl.value || "0.9");
-        masterGain.connect(audioCtx.destination);
-      }
-      if (audioCtx.state === 'suspended') audioCtx.resume();
+  // --- WebAudio: チャイム固定（端末で音量調整） ---
+  let audioCtx = null, masterGain = null;
+  function ensureAudio(){
+    if(!audioCtx){
+      audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+      masterGain = audioCtx.createGain();
+      masterGain.gain.value = 1;
+      masterGain.connect(audioCtx.destination);
     }
+    if(audioCtx.state === 'suspended'){ audioCtx.resume().catch(()=>{}); }
+  }
+  function tone(f, t, type='sine', at=audioCtx.currentTime){
+    const osc = audioCtx.createOscillator(), g = audioCtx.createGain();
+    osc.type = type; osc.frequency.setValueAtTime(f, at);
+    g.gain.setValueAtTime(0.0001, at);
+    g.gain.linearRampToValueAtTime(1.0, at + 0.01);
+    g.gain.exponentialRampToValueAtTime(0.001, at + t);
+    osc.connect(g).connect(masterGain); osc.start(at); osc.stop(at + t + 0.05);
+  }
+  function playChime(){
+    ensureAudio();
+    const now = audioCtx.currentTime;
+    tone(523.25, 0.18, 'sine', now);
+    tone(659.25, 0.18, 'sine', now + 0.08);
+    tone(783.99, 0.20, 'sine', now + 0.16);
+    tone(1046.5, 0.24, 'sine', now + 0.24);
+    if (navigator.vibrate) { navigator.vibrate(120); }
+  }
+  // 初回ジェスチャーで解錠
+  ['pointerdown','click','touchstart','keydown'].forEach(ev=>{
+    window.addEventListener(ev, ()=>{ try{ ensureAudio(); }catch{} }, { once:true, passive:true });
+  });
 
-    volEl.addEventListener('input', () => {
-      ensureAudioContext();
-      masterGain.gain.value = parseFloat(volEl.value || "0.9");
-      saveSettings();
-    });
+  // --- util ---
+  const clamp = (n,min,max)=>Math.max(min,Math.min(max,n));
+  const mmss = s => `${String(Math.floor(s/60)).padStart(2,'0')}:${String(s%60).padStart(2,'0')}`;
 
-    function tone(f, t, type='sine', startAt = audioCtx.currentTime) {
-      const osc = audioCtx.createOscillator();
-      const gain = audioCtx.createGain();
-      osc.type = type;
-      osc.frequency.setValueAtTime(f, startAt);
-      // 短いエンベロープ（クリック音防止）
-      gain.gain.setValueAtTime(0.0001, startAt);
-      gain.gain.linearRampToValueAtTime(1.0, startAt + 0.01);
-      gain.gain.exponentialRampToValueAtTime(0.001, startAt + t);
+  function coerceInputsToLimit(){
+    // 秒の繰り上げ/繰り下げ＆上限3600秒でクリップ
+    let m = parseInt(minutesInput.value || '0', 10) || 0;
+    let s = parseInt(secondsInput.value || '0', 10) || 0;
 
-      osc.connect(gain).connect(masterGain);
-      osc.start(startAt);
-      osc.stop(startAt + t + 0.05);
+    // 0〜59に収め、はみ出した秒は分へ
+    if (s >= 60) { m += Math.floor(s/60); s = s % 60; }
+    if (s < 0)   { const borrow = Math.ceil(Math.abs(s)/60); m -= borrow; s += borrow*60; }
+
+    m = clamp(m, 0, 60);
+    // 合計秒が上限を超えないよう再調整
+    let total = clamp(m*60 + s, 0, MAX_SEC);
+    m = Math.floor(total/60); s = total % 60;
+
+    minutesInput.value = m;
+    secondsInput.value = s;
+    totalSeconds = total;
+    remainingSeconds = totalSeconds;
+  }
+
+  function updateDial(seconds){
+    timeLeftDisplay.textContent = mmss(seconds);
+    document.title = `${mmss(seconds)} - タイムタイマー`;
+    if (totalSeconds > 0){
+      const deg = (seconds/totalSeconds)*360;
+      redWedge.style.backgroundImage = `conic-gradient(#e74c3c ${deg}deg, transparent ${deg}deg)`;
+    }else{
+      redWedge.style.backgroundImage = 'none';
     }
+  }
 
-    function playChime(){
-      ensureAudioContext();
-      const now = audioCtx.currentTime;
-      // ドミソ和音アルペジオ風（優しいチャイム）
-      tone(523.25, 0.18, 'sine', now);        // C5
-      tone(659.25, 0.18, 'sine', now + 0.08); // E5
-      tone(783.99, 0.22, 'sine', now + 0.16); // G5
-      tone(1046.5, 0.25, 'sine', now + 0.24); // C6
+  function setInitialFromInputs(){
+    coerceInputsToLimit();
+    updateDial(totalSeconds);
+  }
+
+  function start(){
+    if (running) return;
+    if (remainingSeconds <= 0){
+      coerceInputsToLimit();
+      if (totalSeconds <= 0) return;
     }
+    running = true;
+    startStopBtn.textContent = '一時停止';
+    startStopBtn.classList.add('running');
+    minutesInput.disabled = true;
+    secondsInput.disabled = true;
 
-    function playAlarm(){
-      ensureAudioContext();
-      const now = audioCtx.currentTime;
-      // ビープ×3（少し強め）
-      for (let i=0;i<3;i++){
-        tone(880, 0.15, 'square', now + i*0.25);
-      }
-    }
+    expectedEndMs = Date.now() + remainingSeconds * 1000;
 
-    function playEndSound(){
-      const sel = sndSel.value;
-      if (sel === 'chime') playChime();
-      else if (sel === 'alarm') playAlarm();
-      // vib
-      if (vibSel.value === 'on' && navigator.vibrate){
-        navigator.vibrate([150,70,150]);
-      }
-    }
-
-    // 初回のユーザー操作でAudioContextを有効化
-    ['click','touchstart','keydown'].forEach(ev=>{
-      window.addEventListener(ev, ()=>{ try{ ensureAudioContext(); }catch{} }, { once:true, passive:true });
-    });
-
-    // ===== ユーティリティ =====
-    const clamp = (n,min,max)=> Math.max(min, Math.min(max,n));
-    function mmss(s){ const m=Math.floor(s/60), sec=s%60; return `${String(m).padStart(2,'0')}:${String(sec).padStart(2,'0')}`; }
-
-    // 角度 ↔ 秒
-    function angleFromEvent(ev){
-      const rect = dial.getBoundingClientRect();
-      const cx = rect.left + rect.width/2;
-      const cy = rect.top + rect.height/2;
-      const x = (ev.clientX !== undefined) ? ev.clientX : (ev.touches?.[0]?.clientX ?? 0);
-      const y = (ev.clientY !== undefined) ? ev.clientY : (ev.touches?.[0]?.clientY ?? 0);
-      const rad = Math.atan2(y - cy, x - cx);      // -π..π（右0）
-      let deg = rad * 180/Math.PI;                 // -180..180
-      deg = (deg + 450) % 360;                     // 上(12時)=0度、時計回り
-      return deg;
-    }
-    function secondsFromAngle(deg){
-      const ratio = clamp(deg, 0, 360) / 360;
-      return Math.round(ratio * (MAX_MIN*60));
-    }
-
-    // 表示更新
-    function render(){
-      const tot = Math.max(1, total);
-      const rem = clamp(remain, 0, tot);
-      timeEl.textContent = mmss(rem);
-      document.title = `${mmss(rem)} - タイムタイマー`;
-
-      const deg = (rem / tot) * 360;
-      wedge.style.backgroundImage = `conic-gradient(${color} ${deg}deg, transparent ${deg}deg)`;
-
-      // ノブ位置（終端角 = 残り側の境界）
-      const R = Math.min(dial.clientWidth, dial.clientHeight) * 0.38;
-      const rad = (deg - 90) * Math.PI/180;
-      const cx = dial.clientWidth/2, cy = dial.clientHeight/2;
-      const kx = cx + R * Math.cos(rad), ky = cy + R * Math.sin(rad);
-      knob.style.left = kx + 'px';
-      knob.style.top  = ky + 'px';
-    }
-
-    // 入力同期
-    function syncFromInputs(){
-      const m = clamp(parseInt(minEl.value||"0"), 0, MAX_MIN);
-      const s = clamp(parseInt(secEl.value||"0"), 0, 59);
-      minEl.value = m; secEl.value = s;
-      total = m*60 + s;
-      remain = total;
-      render();
-      saveSettings();
-    }
-
-    // タイマーループ
-    function tick(){
+    // 100ms刻みでスムース更新＋正確な残り時間算出
+    timerId = setInterval(()=>{
       const now = Date.now();
-      remain = Math.round((endTimeMs - now)/1000);
-      if (remain <= 0){
-        finish();
-      } else {
-        render();
-      }
-    }
+      remainingSeconds = Math.max(0, Math.round((expectedEndMs - now)/1000));
+      updateDial(remainingSeconds);
+      if (remainingSeconds <= 0){ finish(); }
+    }, 100);
+  }
 
-    function start(){
-      if (running && remain > 0) return;
-      if (remain <= 0){
-        syncFromInputs();
-        if (total <= 0) return;
-      }
-      running = true;
-      startBtn.textContent = '一時停止';
-      startBtn.classList.add('running');
-      lockInputs(false); // 動作中でもドラッグ調整できるようにあえてロックしない
-      endTimeMs = Date.now() + remain*1000;
-      timerId = setInterval(tick, 100);
-    }
+  function pause(){
+    if (!running) return;
+    running = false;
+    startStopBtn.textContent = '再開';
+    startStopBtn.classList.remove('running');
+    clearInterval(timerId);
+    minutesInput.disabled = false;
+    secondsInput.disabled = false;
+  }
 
-    function pause(){
-      if (!running) return;
-      running = false;
-      startBtn.textContent = '再開';
-      startBtn.classList.remove('running');
-      clearInterval(timerId);
-      render();
-    }
+  function finish(){
+    clearInterval(timerId);
+    running = false;
+    startStopBtn.textContent = 'スタート';
+    startStopBtn.classList.remove('running');
+    remainingSeconds = 0;
+    updateDial(0);
+    playChime();
+    minutesInput.disabled = false;
+    secondsInput.disabled = false;
+  }
 
-    function toggle(){ running ? pause() : start(); }
+  function reset(){
+    clearInterval(timerId);
+    running = false;
+    startStopBtn.textContent = 'スタート';
+    startStopBtn.classList.remove('running');
+    minutesInput.disabled = false;
+    secondsInput.disabled = false;
+    setInitialFromInputs();
+  }
 
-    function reset(){
-      clearInterval(timerId);
-      running = false;
-      startBtn.textContent = 'スタート';
-      startBtn.classList.remove('running');
-      syncFromInputs();
-    }
+  // --- イベント ---
+  startStopBtn.addEventListener('click', ()=>{ running ? pause() : start(); });
+  resetBtn.addEventListener('click', reset);
+  minutesInput.addEventListener('input', ()=>{ if(!running){ setInitialFromInputs(); } else { minutesInput.value = Math.floor(totalSeconds/60); }});
+  secondsInput.addEventListener('input', ()=>{ if(!running){ setInitialFromInputs(); } else { secondsInput.value = totalSeconds%60; }});
 
-    function finish(){
-      clearInterval(timerId);
-      running = false;
-      remain = 0;
-      render();
-      playEndSound();
-      // ボタン状態を戻す
-      startBtn.textContent = 'スタート';
-      startBtn.classList.remove('running');
-    }
-
-    function lockInputs(disabled){
-      // 今回は実入力欄のみ切り替え（ドラッグは常に許可する）
-      minEl.disabled = disabled;
-      secEl.disabled = disabled;
-      sndSel.disabled = disabled;
-      colEl.disabled = disabled;
-      volEl.disabled = disabled;
-      vibSel.disabled = disabled;
-      presetBtns.forEach(b => b.disabled = disabled);
-    }
-
-    // ===== ドラッグ（稼働中も調節OK）=====
-    let dragging = false;
-
-    function applyDragSeconds(sec){
-      const capped = clamp(sec, 0, MAX_MIN*60);
-      // 「延長したい」ケースでは total を拡張して許容
-      if (capped > total) total = capped;
-      remain = capped;
-
-      // 動作中はエンド時刻を再計算して継続
-      if (running){
-        endTimeMs = Date.now() + remain*1000;
-      }
-      // 入力欄に反映
-      minEl.value = Math.floor(total/60);
-      secEl.value = total%60;
-      render();
-    }
-
-    const onPointerDown = (ev)=>{
-      dragging = true;
-      dial.setPointerCapture?.(ev.pointerId ?? 0);
-      const deg = angleFromEvent(ev);
-      applyDragSeconds(secondsFromAngle(deg));
-    };
-    const onPointerMove = (ev)=>{
-      if (!dragging) return;
-      const deg = angleFromEvent(ev);
-      applyDragSeconds(secondsFromAngle(deg));
-    };
-    const onPointerUp = ()=>{
-      dragging = false;
-      saveSettings();
-    };
-
-    // キーボード補助（停止中のみ微調整）
-    function onKey(e){
-      if (running) return;
-      let d = 0;
-      if (e.key === 'ArrowUp') d = 10;
-      else if (e.key === 'ArrowDown') d = -10;
-      else if (e.key === 'ArrowRight') d = 1;
-      else if (e.key === 'ArrowLeft') d = -1;
-      if (d){
-        total = clamp(total + d, 0, MAX_MIN*60);
-        remain = total;
-        minEl.value = Math.floor(total/60);
-        secEl.value = total%60;
-        render();
-        saveSettings();
-        e.preventDefault();
-      }
-    }
-
-    // ===== 保存 =====
-    function saveSettings(){
-      try{
-        const data = {
-          min: parseInt(minEl.value||"0"),
-          sec: parseInt(secEl.value||"0"),
-          snd: sndSel.value,
-          vol: volEl.value,
-          vib: vibSel.value,
-          col: colEl.value
-        };
-        localStorage.setItem('timeTimerSettings', JSON.stringify(data));
-      }catch{}
-    }
-    function loadSettings(){
-      try{
-        const raw = localStorage.getItem('timeTimerSettings');
-        if (!raw) return;
-        const d = JSON.parse(raw);
-        if (typeof d.min === 'number') minEl.value = clamp(d.min,0,MAX_MIN);
-        if (typeof d.sec === 'number') secEl.value = clamp(d.sec,0,59);
-        if (d.snd) sndSel.value = d.snd;
-        if (d.vib) vibSel.value = d.vib;
-        if (d.vol) volEl.value = d.vol;
-        if (d.col) { colEl.value = d.col; color = d.col; }
-      }catch{}
-    }
-
-    // ===== イベント =====
-    startBtn.addEventListener('click', toggle);
-    resetBtn.addEventListener('click', reset);
-    minEl.addEventListener('input', ()=>{ if (!running) syncFromInputs(); else { /* 動作中の直接入力は無効化 */ minEl.value = Math.floor(total/60);} });
-    secEl.addEventListener('input', ()=>{ if (!running) syncFromInputs(); else { secEl.value = total%60; } });
-    sndSel.addEventListener('change', saveSettings);
-    vibSel.addEventListener('change', saveSettings);
-    colEl.addEventListener('input', e=>{ color = e.target.value; render(); saveSettings(); });
-
-    presetBtns.forEach(b=>{
-      b.addEventListener('click', ()=>{
-        const s = parseInt(b.dataset.s||"0");
-        total = clamp(s,0,MAX_MIN*60);
-        remain = total;
-        minEl.value = Math.floor(total/60);
-        secEl.value = total%60;
-        render();
-        saveSettings();
-        if (running){ // 動作中にプリセット→その時間へ即変更
-          endTimeMs = Date.now() + remain*1000;
-        }
-      });
-    });
-
-    dial.addEventListener('pointerdown', onPointerDown);
-    window.addEventListener('pointermove', onPointerMove);
-    window.addEventListener('pointerup', onPointerUp);
-    window.addEventListener('keydown', onKey);
-    window.addEventListener('resize', render);
-
-    // ===== 初期化 =====
-    function init(){
-      loadSettings();
-      // 入力→表示
-      const m = parseInt(minEl.value||"0"), s = parseInt(secEl.value||"0");
-      total = m*60 + s;
-      remain = total;
-      render();
-    }
-    init();
-  </script>
+  // --- 初期化 ---
+  setInitialFromInputs();
+</script>
 </body>
 </html>
